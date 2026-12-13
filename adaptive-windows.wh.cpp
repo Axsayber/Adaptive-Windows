@@ -4,8 +4,8 @@
 // @name:pt-BR      Adaptive Windows
 // @description     Automatic window grid with fluid animations (Nava OS style), animated focus border, and compatible with minimize/restore animation mods.
 // @description:pt-BR Grade automática de janelas com animações fluidas (estilo Nava OS), borda animada e compatível com mods de minimizar/restaurar.
-// @version         1.2.0
-// @author          Thiago Silva
+// @version         1.1.5
+// @author          Axsayber
 // @github          https://github.com/brideinflame-rgb
 // @include         windhawk-mod-elevated.exe
 // @include         windhawk.exe
