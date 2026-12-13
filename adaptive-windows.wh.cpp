@@ -4,7 +4,7 @@
 // @name:pt-BR      Adaptive Windows
 // @description     Automatic window grid with fluid animations (Nava OS style), animated focus border, and compatible with minimize/restore animation mods.
 // @description:pt-BR Grade automática de janelas com animações fluidas (estilo Nava OS), borda animada e compatível com mods de minimizar/restaurar.
-// @version         1.0.0
+// @version         1.1.0
 // @author          Thiago Silva
 // @github          https://github.com/brideinflame-rgb
 // @include         windhawk.exe
@@ -51,6 +51,8 @@ problem in it cannot take down the taskbar or File Explorer.
   outside the grid, and take their slot again when they stop being maximized. A maximized window
   never gets the drawn border, and the drawn border and its glow are clipped to the window's
   monitor, so they do not spill onto the monitor next to it.
+- **Child windows** (dialogs and secondary windows opened by a program) can also join the grid.
+  Turn off *Also capture child windows* to keep them out, as before.
 - **Animated border on the focused window**: color, effect (solid, pulse, rainbow, gradient), line
   width, glow, corner radius and offset, so it can match your rounded corners mod.
 - **Multiple monitors.** Each monitor has its own grid, and windows can be dragged between them,
@@ -537,6 +539,11 @@ os cantos.
   $name:pt-BR: Manter janelas maximizadas
   $description: "Off (default): a maximized window is restored and takes its slot in the grid. On: maximized windows are left alone and stay maximized, outside the grid; the others keep their slots."
   $description:pt-BR: "Desligado (padrão): a janela maximizada volta ao normal e assume o seu espaço na grade. Ligado: janelas maximizadas ficam como estão, fora da grade; as outras mantêm seus espaços."
+- captureChildWindows: true
+  $name: Also capture child windows
+  $name:pt-BR: Capturar também janelas filhas
+  $description: "When on, windows that have an owner (dialogs and secondary windows opened by a program) also enter the grid. When off, only top-level windows without an owner are managed, as before."
+  $description:pt-BR: "Quando ligado, janelas que têm dona (diálogos e janelas secundárias abertas por um programa) também entram na grade. Desligado, só janelas de nível superior sem dona são gerenciadas, como antes."
 - launchSync: true
   $name: "Sync with open/close animations (e.g. MacOS Minimize Animation, Windows Animations)"
   $name:pt-BR: "Sincronizar com animações de abrir/fechar (ex.: MacOS Minimize Animation, Windows Animations)"
@@ -731,6 +738,7 @@ struct Config {
     int hz = 0;    // 0 = sincronizar com o DWM; -1 = maior taxa dos monitores; senão Hz fixo
     bool launchSync = true;
     bool keepMaximized = false;
+    bool captureChildWindows = true;  // janelas com dona (diálogos, janelas filhas) também entram na grade
     int corner = -1;  // -1 = não mexer; senão valor de DWM_WINDOW_CORNER_PREFERENCE
     bool borderOn = true;
     COLORREF borderColor = RGB(0x7B, 0x8C, 0xFF);
@@ -896,6 +904,7 @@ static void LoadSettings() {
         else c.hz = 0;
         c.launchSync = Wh_GetIntSetting(L"launchSync") != 0;
         c.keepMaximized = Wh_GetIntSetting(L"keepMaximized") != 0;
+        c.captureChildWindows = Wh_GetIntSetting(L"captureChildWindows") != 0;
     }
 
     std::wstring corners = GetStr(L"corners");
@@ -1031,7 +1040,8 @@ static bool AppCloaked(HWND h) {
 
 static bool IsManageable(HWND h, bool allowAppCloak = false) {
     if (!IsWindow(h) || !IsWindowVisible(h) || IsIconic(h)) return false;
-    if (GetAncestor(h, GA_ROOT) != h || GetWindow(h, GW_OWNER)) return false;
+    if (GetAncestor(h, GA_ROOT) != h) return false;
+    if (GetWindow(h, GW_OWNER) && !g_cfg.captureChildWindows) return false;
 
     wchar_t cls[64] = L"";
     GetClassNameW(h, cls, 64);
@@ -2599,8 +2609,9 @@ static void CALLBACK WinEventProc(HWINEVENTHOOK, DWORD ev, HWND hwnd, LONG idObj
         case EVENT_OBJECT_UNCLOAKED:
         case EVENT_SYSTEM_MINIMIZEEND:
             if (FindItem(hwnd) < 0) {
-                // só janelas de nível superior sem dono interessam (evita a enxurrada de eventos de janelas filhas)
-                if (GetAncestor(hwnd, GA_ROOT) != hwnd || GetWindow(hwnd, GW_OWNER)) break;
+                // só janelas de nível superior interessam; as com dona dependem de captureChildWindows
+                if (GetAncestor(hwnd, GA_ROOT) != hwnd) break;
+                if (GetWindow(hwnd, GW_OWNER) && !g_cfg.captureChildWindows) break;
                 // escondida por outro mod (genie): posiciona já; senão espera assentar
                 ULONGLONG d = (g_cfg.launchSync && AppCloaked(hwnd)) ? 0 : 150;
                 g_pending.push_back({hwnd, GetTickCount64() + d, 0});
@@ -4201,12 +4212,14 @@ static DWORD WINAPI Worker(LPVOID) {
                 UpdateInterval();
                 RegisterHotkeys();  // atalhos novos valem na hora, sem reiniciar o mod
                 {
-                    // a lista de janelas ignoradas mudou: tira da grade as que passaram a constar nela...
+                    // a lista de janelas ignoradas (ou a opção de janelas filhas) mudou:
+                    // tira da grade as que passaram a constar nela...
                     std::vector<HWND> drop;
                     for (const auto& it : g_items) {
                         wchar_t cls[64] = L"";
                         GetClassNameW(it.h, cls, 64);
                         if (IsIgnored(it.h, cls)) drop.push_back(it.h);
+                        else if (!g_cfg.captureChildWindows && GetWindow(it.h, GW_OWNER)) drop.push_back(it.h);
                     }
                     for (HWND h : drop) {
                         OnRemove(h);  // (registra a janela como "minimizada"; aqui ela só foi ignorada)
