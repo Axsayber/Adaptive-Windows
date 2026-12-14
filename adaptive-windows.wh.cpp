@@ -4,10 +4,11 @@
 // @name:pt-BR      Endless Desktop
 // @description     Automatic grid, endless sliding desktop, focus border and Alt + mouse moves in one mod, with its own settings panel.
 // @description:pt-BR Grade automática, área de trabalho sem fim, borda da janela em foco e mover com Alt + mouse num mod só, com painel de configurações próprio.
-// @version         2.0.0
+// @version         2.0.1
 // @author          Thiago Silva
 // @github          https://github.com/brideinflame-rgb
 // @donateUrl       https://livepix.gg/kurokobr
+// @include         windhawk-mod-elevated.exe
 // @include         windhawk.exe
 // @compilerOptions -ldwmapi -luser32 -lgdi32 -lshell32 -lshcore -lgdiplus -ld2d1 -ldwrite -lcomdlg32 -ladvapi32 -lole32
 // ==/WindhawkMod==
@@ -706,6 +707,7 @@ struct Config {
     int hz = 0;    // 0 = sincronizar com o DWM; -1 = maior taxa dos monitores; senão Hz fixo
     bool launchSync = true;
     bool keepMaximized = false;
+    bool captureChild = true;  // janelas com dono (diálogos e janelas secundárias) também entram na grade
     int corner = -1;  // -1 = não mexer; senão valor de DWM_WINDOW_CORNER_PREFERENCE
     bool borderOn = true;
     COLORREF borderColor = RGB(0x7B, 0x8C, 0xFF);
@@ -841,6 +843,10 @@ static const CfgDef kCfg[] = {
      L"Desligado: uma janela maximizada ganha um trecho só dela (ou volta para a grade).", 0, 0, nullptr, nullptr, 0, DEP_GRID},
     {SEC_GRID, CK_TEXT, L"grid.ignoreList", L"", L"Apps that stay out of the grid", L"Apps que ficam fora da grade",
      L"Program names separated by ;  e.g. obs64;spotify", L"Nomes dos programas separados por ;  ex.: obs64;spotify", 0, 0, nullptr, nullptr, 0, DEP_GRID},
+    {SEC_GRID, CK_BOOL, L"captureChildWindows", L"1", L"Also capture child windows", L"Capturar também janelas filhas",
+     L"When on, windows that have an owner (dialogs and secondary windows opened by a program) also enter the grid.",
+     L"Quando ligado, janelas que têm dona (diálogos e janelas secundárias abertas por um programa) também entram na grade.",
+     0, 0, nullptr, nullptr, 0, DEP_GRID},
 
     // Área sem fim
     {SEC_ENDLESS, CK_CHOICE, L"endless.stop", L"segment", L"Scrolling stops", L"A rolagem para",
@@ -1559,6 +1565,7 @@ static void LoadSettings() {
         c.hz = 0;  // sempre no ritmo do DWM
         c.launchSync = CfgBool(L"animation.launchSync");
         c.keepMaximized = CfgBool(L"grid.keepMaximized");
+        c.captureChild = CfgBool(L"captureChildWindows");
         g_stripCont = CfgStr(L"endless.stop") != L"segment";
         g_stripEdgeStop = CfgStr(L"endless.stop") == L"window";
         const std::wstring cw = CfgStr(L"endless.colWidth");
@@ -1811,7 +1818,8 @@ static bool IsManageable(HWND h, bool allowAppCloak = false) {
     if (!g_gridOn) return false;  // grade desligada em Geral
     if (IsOwnWindow(h)) return false;
     if (!IsWindow(h) || !IsWindowVisible(h) || IsIconic(h)) return false;
-    if (GetAncestor(h, GA_ROOT) != h || GetWindow(h, GW_OWNER)) return false;
+    if (GetAncestor(h, GA_ROOT) != h) return false;
+    if (GetWindow(h, GW_OWNER) && !g_cfg.captureChild) return false;
 
     wchar_t cls[64] = L"";
     GetClassNameW(h, cls, 64);
@@ -4796,7 +4804,8 @@ static void CALLBACK WinEventProc(HWINEVENTHOOK, DWORD ev, HWND hwnd, LONG idObj
         case EVENT_SYSTEM_MINIMIZEEND:
             if (FindItem(hwnd) < 0) {
                 // só janelas de nível superior sem dono interessam (evita a enxurrada de eventos de janelas filhas)
-                if (GetAncestor(hwnd, GA_ROOT) != hwnd || GetWindow(hwnd, GW_OWNER)) break;
+                if (GetAncestor(hwnd, GA_ROOT) != hwnd) break;
+                if (GetWindow(hwnd, GW_OWNER) && !g_cfg.captureChild) break;
                 // escondida por outro mod (genie): posiciona já; senão espera assentar
                 ULONGLONG d = (g_cfg.launchSync && AppCloaked(hwnd)) ? 0 : 150;
                 g_pending.push_back({hwnd, GetTickCount64() + d, 0});
@@ -6517,6 +6526,7 @@ static DWORD WINAPI Worker(LPVOID) {
                         wchar_t cls[64] = L"";
                         GetClassNameW(it.h, cls, 64);
                         if (IsIgnored(it.h, cls)) drop.push_back(it.h);
+                        else if (!g_cfg.captureChild && GetWindow(it.h, GW_OWNER)) drop.push_back(it.h);
                     }
                     for (HWND h : drop) {
                         OnRemove(h);  // (registra a janela como "minimizada"; aqui ela só foi ignorada)

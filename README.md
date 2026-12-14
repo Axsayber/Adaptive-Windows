@@ -105,7 +105,10 @@ change one of them if you use both.
 - **Endless Desktop is the new version of Adaptive Windows** (same mod, new name). Its settings are
   organized in a new way, so after updating from Adaptive Windows 1.0 they start from the defaults.
 - Apps can be kept out of the grid (*Grid*) or pinned to the screen (*Endless desktop*).
-- Windows running as administrator may refuse to move; they float after a few tries.
+- Child windows (dialogs and secondary windows opened by a program) join the grid by default; turn off
+  *Also capture child windows* in *Grid* to capture only top-level windows.
+- This fork runs elevated (with admin rights), so it also moves windows of programs running as
+  administrator; if a window still refuses, it floats after a few tries.
 - **Files it creates:** only the panel's icon, once, in the mod's own storage folder (Windhawk removes it
   with the mod), and backups where you save them. The mod does not go online.
 
@@ -209,7 +212,10 @@ PowerToys; troque um deles se usar os dois.
 - **O Endless Desktop é a nova versão do Adaptive Windows** (o mesmo mod, com outro nome). As
   configurações foram reorganizadas, então quem atualiza do Adaptive Windows 1.0 começa pelos padrões.
 - Apps podem ficar fora da grade (*Grade*) ou fixos na tela (*Área sem fim*).
-- Janelas rodando como administrador podem se recusar a mover; elas ficam soltas depois de algumas
+- Janelas filhas (diálogos e janelas secundárias abertas por um programa) entram na grade por padrão;
+  desligue *Capturar também janelas filhas* em *Grade* para capturar só as janelas de nível superior.
+- Este fork roda elevado (com direitos de administrador), então também move janelas de programas que
+  rodam como administrador; se uma janela ainda assim se recusar, ela fica solta depois de algumas
   tentativas.
 - **Arquivos que ele cria:** só o ícone do painel, uma vez, na pasta de armazenamento do próprio mod (o
   Windhawk apaga junto com o mod), e os backups onde você salvar. O mod não acessa a internet.
